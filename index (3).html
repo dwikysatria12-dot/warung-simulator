@@ -1,0 +1,236 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Warung Online: Legenda Kampung</title>
+<meta name="claude:search" content="RPG warung kampung Indonesia, satu pemain, bergaya MMORPG dalam dunia 3D terbuka. Pemain berjalan di desa, menerima pesanan warga sebagai quest, belanja bahan, memasak, memetik cabai, melawan tikus, dan naik level.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:light;--bg:#eef4e8;--hud:rgba(20,38,27,.82);--ink:#fff;--sun:#ffd21f;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#101b14}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101b14}
+html,body{margin:0;height:100%;background:var(--bg);font:600 14px system-ui,sans-serif}
+#game{position:relative;height:100%;min-height:420px;overflow:hidden;color:var(--ink);user-select:none;-webkit-user-select:none}
+#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.hud{position:absolute;background:var(--hud);border-radius:10px;padding:8px}
+#stat{left:8px;top:8px;width:150px}
+.bar{height:7px;background:#0008;border-radius:4px;margin:2px 0 4px;overflow:hidden}.bar i{display:block;height:100%}
+#quest{right:8px;top:8px;width:min(240px,calc(100% - 190px));max-height:45%;overflow:auto;font-size:12px}
+summary{cursor:pointer}
+#map{position:absolute;left:8px;top:104px;border-radius:50%;border:3px solid var(--sun)}
+#arah{position:absolute;left:50%;top:38%;transform:translateX(-50%);text-align:center;text-shadow:0 1px 4px #000;pointer-events:none}
+#arah b{display:block;font-size:26px;color:var(--sun)}
+#msg{position:absolute;left:50%;transform:translateX(-50%);top:28%;width:max-content;max-width:85%;text-align:center;transition:opacity .4s;pointer-events:none}
+#aksi{position:absolute;right:8px;bottom:8px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:min(460px,calc(100% - 16px));max-height:38%;overflow:auto;counter-reset:n}
+#alat{position:absolute;left:8px;bottom:8px;display:flex;gap:6px}
+button{font:700 13px system-ui;border:0;border-radius:10px;padding:10px 12px;min-height:44px;background:var(--sun);color:#17301f;cursor:pointer}
+button:active{transform:scale(.94)}button:disabled{opacity:.55}
+#aksi button{counter-increment:n}
+@media(hover:hover){#aksi button::before{content:counter(n)". "}}
+@media(max-width:600px){#aksi{bottom:62px}}
+.pop{position:absolute;left:50%;top:46%;font-size:22px;color:var(--sun);text-shadow:0 2px 4px #000;pointer-events:none;animation:naik 1.2s forwards}
+@keyframes naik{to{transform:translateY(-70px);opacity:0}}
+#stik{position:fixed;width:90px;height:90px;margin:-45px;border:3px solid #fff8;border-radius:50%;pointer-events:none;display:none}
+#stik i{position:absolute;left:25px;top:25px;width:40px;height:40px;background:#fffa;border-radius:50%}
+</style>
+<div id="game">
+<canvas id="c" aria-label="Dunia 3D kampung"></canvas>
+<div class="hud" id="stat"></div>
+<canvas id="map" width="100" height="100" aria-label="Peta mini"></canvas>
+<details class="hud" id="quest"><summary>📜 Quest dan tas</summary><div id="info"></div></details>
+<div id="arah"></div>
+<div class="hud" id="msg" aria-live="polite"></div>
+<div id="aksi"></div>
+<div id="alat"><button id="lari">🏃 Lari</button><button id="putar">🔄</button><button id="penuh" aria-label="Layar penuh">⛶</button></div>
+<div id="stik"><i></i></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+const $=i=>document.getElementById(i),acak=n=>Math.random()*n|0;
+const Z={warung:[-16,-16,12,10,"🏠 Warungmu",0xc96f3b],pasar:[34,-40,16,12,"🛒 Pasar",0x3b7fc9],kebun:[28,28,30,28,"🌶️ Kebun",0x6b4a2b],toko:[-52,30,12,10,"⚒️ Toko alat",0x7a5ab5]};
+const HARGA={teh:1,es:1,mie:3,telur:2,nasi:3,ayam:8};
+const R=[["🧋 Es teh",1,{teh:1,es:1},8],["🍜 Indomie telur",1,{mie:1,telur:1},14],["🍳 Nasi goreng",2,{nasi:1,telur:1,cabai:1},24],["🍗 Ayam geprek",3,{ayam:1,cabai:2},40]];
+const baru=()=>({koin:30,lv:1,xp:0,hp:100,tas:{},masak:[0,0,0,0],sandal:0,sapu:0,selesai:0});
+let S=baru();try{const d=JSON.parse(localStorage.getItem("warungrpg"));if(d&&d.tas)S=d}catch(e){}
+const P={x:-10,y:2};
+const Q=[["Bu Tejo","👵",8,-30],["Pak RT","👴",-45,-20],["Mas Ojol","🛵",50,4],["Dek Bocil","🧒",-18,48]].map(n=>({n:n[0],e:n[1],x:n[2],y:n[3],q:null,t:0}));
+let T=[],di="",lama="";
+let tm;const say=t=>{const o=$("msg");o.textContent=t;o.style.opacity=1;clearTimeout(tm);tm=setTimeout(()=>o.style.opacity=0,4000)};
+function pop(t){const d=document.createElement("div");d.className="pop";d.textContent=t;$("game").appendChild(d);setTimeout(()=>d.remove(),1200)}
+const bahan=o=>Object.entries(o).map(([k,v])=>v+" "+k).join(", ");
+function xp(n){S.xp+=n;while(S.xp>=S.lv*50){S.xp-=S.lv*50;S.lv++;S.hp=100;say("Naik ke level "+S.lv+"! Cek menu barumu.")}}
+function ui(){
+ try{localStorage.setItem("warungrpg",JSON.stringify(S))}catch(e){}
+ $("stat").innerHTML=`⭐ Level ${S.lv}<div class="bar"><i style="width:${S.xp/S.lv/.5}%;background:#ffd21f"></i></div>❤️ ${Math.ceil(S.hp)}<div class="bar"><i style="width:${S.hp}%;background:#ff5a4e"></i></div>🪙 ${S.koin} koin`;
+ let b="";const t=(a,l,off)=>b+=`<button data-a="${a}" ${off?"disabled":""}>${l}</button>`;
+ if(di=="pasar")for(const k in HARGA)t("beli:"+k,`${k} 🪙${HARGA[k]}`,S.koin<HARGA[k]);
+ if(di=="kebun")t("petik","Petik cabai");
+ if(di=="warung"){R.forEach((r,i)=>t("masak:"+i,S.lv<r[1]?`${r[0]} (Lv ${r[1]})`:`Masak ${r[0]}: ${bahan(r[2])}`,S.lv<r[1]||Object.entries(r[2]).some(([k,v])=>(S.tas[k]||0)<v)));t("tidur","Istirahat",S.hp>=100)}
+ if(di=="toko"){t("sandal",S.sandal?"Sandal punya":"Sandal cepat 🪙60",S.sandal||S.koin<60);t("sapu",S.sapu?"Sapu punya":"Sapu sakti 🪙80",S.sapu||S.koin<80)}
+ Q.forEach((n,i)=>{if(n.q!=null&&Math.hypot(n.x-P.x,n.y-P.y)<6)t("antar:"+i,`Antar ${R[n.q][0]} ke ${n.n}`,!S.masak[n.q])});
+ if(T.some(r=>Math.hypot(r.x-P.x,r.y-P.y)<6))t("pukul","⚔️ Pukul tikus");
+ if(b!=lama)$("aksi").innerHTML=(lama=b);
+ const q=Q.filter(n=>n.q!=null).map(n=>n.n+": "+R[n.q][0]).join(" | ");
+ const m=R.map((r,i)=>S.masak[i]?r[0]+" ×"+S.masak[i]:"").filter(Boolean).join(", ");
+ $("info").innerHTML=`📜 Quest: ${q||"menunggu pesanan"}<br>🎒 Bahan: ${bahan(Object.fromEntries(Object.entries(S.tas).filter(e=>e[1])))||"kosong"}<br>🍽️ Masakan: ${m||"belum ada"}<br>🏆 Quest selesai: ${S.selesai}`;
+}
+$("aksi").onclick=e=>{
+ const a=e.target.dataset.a;if(!a)return;const[k,v]=a.split(":"),k0=S.koin,l0=S.lv;navigator.vibrate?.(20);
+ if(k=="beli"){S.koin-=HARGA[v];S.tas[v]=(S.tas[v]||0)+1}
+ if(k=="petik"){S.tas.cabai=(S.tas.cabai||0)+1;say("Dapat 1 cabai. Awas tikus!")}
+ if(k=="masak"){for(const[b,n]of Object.entries(R[v][2]))S.tas[b]-=n;S.masak[v]++;say(R[v][0]+" matang");xp(3)}
+ if(k=="tidur"){S.hp=100;say("Badan segar lagi")}
+ if(k=="sandal"){S.koin-=60;S.sandal=1}
+ if(k=="sapu"){S.koin-=80;S.sapu=1}
+ if(k=="antar"){const n=Q[v],r=R[n.q];S.masak[n.q]--;S.koin+=r[3];S.selesai++;say(`${n.n} puas! +${r[3]} koin`);n.q=null;n.t=8;xp(r[3])}
+ if(k=="pukul"){const r=T.find(r=>Math.hypot(r.x-P.x,r.y-P.y)<6);if(r){r.hp-=S.sapu?3:1;if(r.hp<=0){T=T.filter(z=>z!=r);S.koin+=4;say("Tikus kalah, +4 koin");xp(10)}else say("Kena! Pukul lagi")}}
+ if(S.koin!=k0)pop((S.koin>k0?"+":"")+(S.koin-k0)+" 🪙");else if(k=="petik")pop("+1 🌶️");else if(k=="pukul")pop("💥");
+ if(S.lv>l0)setTimeout(()=>pop("⭐ Level "+S.lv),300);
+ ui();
+};
+const cv=$("c"),ren=new THREE.WebGLRenderer({canvas:cv,antialias:true}),sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(55,1,.1,500);
+ren.setPixelRatio(1);
+ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;
+// langit HDR prosedural
+const arah=new THREE.Vector3(.5,.65,.35).normalize();
+const langit=new THREE.Mesh(new THREE.SphereGeometry(300,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{s:{value:arah}},
+vertexShader:"varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+fragmentShader:`uniform vec3 s;varying vec3 d;
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+void main(){vec3 v=normalize(d);float t=max(v.y,0.);vec3 c=mix(vec3(.75,.85,.95),vec3(.12,.3,.75),pow(t,.6));
+if(v.y<0.)c=vec3(.2,.17,.12);else{vec2 u=v.xz/(v.y+.15)*2.;float a=n(u)*.6+n(u*2.7)*.3+n(u*7.)*.1;c=mix(c,vec3(1.1),smoothstep(.5,.8,a)*t*2.);}
+float k=max(dot(v,s),0.);c+=vec3(1.,.8,.5)*(pow(k,900.)*25.+pow(k,12.)*.25);gl_FragColor=vec4(c,1.);
+#include <tonemapping_fragment>
+#include <encodings_fragment>
+}`}));
+const skySc=new THREE.Scene();skySc.add(langit.clone());
+sc.environment=new THREE.PMREMGenerator(ren).fromScene(skySc,0,.1,500).texture;sc.add(langit);
+sc.fog=new THREE.Fog(0xbfd6ea,70,190);
+sc.add(new THREE.HemisphereLight(0xbfd8ff,0x4a3f2a,.25));
+const sun=new THREE.DirectionalLight(0xffe2b0,2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-40,right:40,top:40,bottom:-40,far:150});sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;sc.add(sun,sun.target);
+// noise fbm yang bisa diulang
+function noise(rep){const N=256,c=document.createElement("canvas");c.width=c.height=N;const g=c.getContext("2d"),im=g.createImageData(N,N);
+ const oct=[8,16,32,64].map(f=>({f,v:Array.from({length:f*f},Math.random)}));
+ const at=(o,u,v)=>{const x=u*o.f,y=v*o.f,i=x|0,j=y|0,a=x-i,b=y-j,q=(p,r)=>o.v[(r%o.f)*o.f+p%o.f];return (q(i,j)*(1-a)+q(i+1,j)*a)*(1-b)+(q(i,j+1)*(1-a)+q(i+1,j+1)*a)*b};
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){let n=0,w=.5;for(const o of oct){n+=at(o,x/N,y/N)*w;w/=2}const k=150+n*110,p=(y*N+x)*4;im.data[p]=im.data[p+1]=im.data[p+2]=k;im.data[p+3]=255}
+ g.putImageData(im,0,0);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);t.anisotropy=4;return t}
+const tx={},MT={},U={t:{value:0},L:{value:new THREE.Vector3()}};
+const GN=`
+float h3(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}
+float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+#define H(a,b,c) h3(i+vec3(a,b,c))
+return mix(mix(mix(H(0,0,0),H(1,0,0),f.x),mix(H(0,1,0),H(1,1,0),f.x),f.y),mix(mix(H(0,0,1),H(1,0,1),f.x),mix(H(0,1,1),H(1,1,1),f.x),f.y),f.z);}
+float fbm(vec3 p){return n3(p)*.57+n3(p*2.1)*.29+n3(p*4.3)*.14;}
+float caustic(vec2 p,float t){vec2 q=p*1.3+vec2(sin(p.y+t),cos(p.x+t*.8));return pow(1.-abs(sin(q.x+t*.6)*sin(q.y-t*.5)),6.);}`;
+function mat(c,r=.8,bump=.05,rp=1){const k=[c,r,bump,rp].join();if(!MT[k]){const t=tx[rp]||(tx[rp]=noise(rp));
+ const o=MT[k]=new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),bumpMap:t,bumpScale:bump,roughness:r,envMapIntensity:.7});
+ if(c==0xffd21f||c==0xffb347){o.emissive.copy(o.color);o.emissiveIntensity=3}
+ const sss=[0xc98d5e,0x2e6b2c,0x477f2f,0x2f7d32].includes(c)?.8:0,air=c==0x8a7a52?1:0,dunia=rp>=4?1:0;
+ o.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{uT:U.t,uL:U.L,uS:{value:sss},uC:{value:air},uW:{value:dunia}});
+  sh.vertexShader="uniform float uW;varying vec3 vN3,vW;\n"+sh.vertexShader.replace("#include <project_vertex>","#include <project_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;vN3=mix(position,vW,uW);");
+  sh.fragmentShader="uniform float uT,uS,uC,uW;uniform vec3 uL;varying vec3 vN3,vW;"+GN+"\n"+sh.fragmentShader
+  .replace("#include <color_fragment>","#include <color_fragment>\nfloat nz=fbm(vN3*1.7);diffuseColor.rgb*=.65+.7*nz;")
+  .replace("#include <roughnessmap_fragment>","float roughnessFactor=mix(.04,.82,clamp(roughness*(.6+.8*nz),0.,1.));")
+  .replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+  float nl=dot(normal,uL);totalEmissiveRadiance+=uS*diffuseColor.rgb*vec3(1.,.55,.35)*(max((nl+.6)/1.6,0.)-max(nl,0.));
+  float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);totalEmissiveRadiance+=rim*vec3(.12,.16,.22)*(1.-uW);
+  totalEmissiveRadiance+=uC*caustic(vW.xz,uT*1.5)*vec3(.5,.9,1.)*1.2;`)
+  .replace("#include <fog_fragment>",`float dp=length(vViewPosition),fg=1.-exp(-dp*.011*exp(-max(vW.y,0.)*.15));
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.5,.66,.82),fg*smoothstep(10.,60.,dp));`)}}
+ return MT[k]}
+function m(g,c,px,py,pz,par=sc,r,bump,rep){const o=new THREE.Mesh(g,mat(c,r,bump,rep));o.position.set(px,py,pz);o.castShadow=o.receiveShadow=true;par.add(o);return o}
+const kotak=(w,h,d)=>new THREE.BoxGeometry(w,h,d),bola=(r,a=16)=>new THREE.SphereGeometry(r,a,a*.75|0),tabung=(a,b,h,n=12)=>new THREE.CylinderGeometry(a,b,h,n);
+// ambient occlusion kontak
+const aoC=document.createElement("canvas");aoC.width=aoC.height=64;{const g=aoC.getContext("2d"),r=g.createRadialGradient(32,32,4,32,32,32);r.addColorStop(0,"rgba(0,0,0,.6)");r.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=r;g.fillRect(0,0,64,64)}
+const aoM=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(aoC),transparent:true,depthWrite:false});
+function ao(px,pz,w,d=w,par=sc){const o=new THREE.Mesh(new THREE.PlaneGeometry(w,d),aoM);o.rotation.x=-Math.PI/2;o.position.set(px,.19,pz);par.add(o)}
+function label(t,s=1){const c=document.createElement("canvas");c.width=256;c.height=64;const g=c.getContext("2d");g.font="700 34px system-ui";g.textAlign="center";g.lineWidth=6;g.strokeStyle="#000";g.strokeText(t,128,44);g.fillStyle="#fff";g.fillText(t,128,44);const map=new THREE.CanvasTexture(c);map.encoding=THREE.sRGBEncoding;const o=new THREE.Sprite(new THREE.SpriteMaterial({map,toneMapped:false,fog:false}));o.scale.set(8*s,2*s,1);return o}
+function orang(baju,nama){const g=new THREE.Group();
+ for(const i of[-1,1]){m(tabung(.22,.18,1.1),0x2d3550,i*.28,.65,0,g);m(bola(.24),0x33241c,i*.28,.12,.1,g,.5).scale.set(1,.6,1.5);const l=m(tabung(.17,.13,1.2),baju,i*.75,1.75,0,g);l.rotation.z=i*.18;m(bola(.16),0xc98d5e,i*.86,1.12,0,g,.6);m(bola(.08,8),0x151515,i*.18,2.92,.5,g,.2)}
+ m(tabung(.55,.45,1.3),baju,0,1.85,0,g,.9,.03,3);m(bola(.55),baju,0,2.45,0,g).scale.set(1,.45,.85);
+ m(bola(.55,24),0xc98d5e,0,3,0,g,.6,.01);m(bola(.58,20),0x1b1310,0,3.16,-.08,g,.55,.12,4).scale.y=.85;m(bola(.09,8),0xb87c50,0,2.83,.55,g);
+ ao(0,0,2.4,2.4,g);const l=label(nama,.7);l.position.y=4.3;g.add(l);sc.add(g);return g}
+m(kotak(200,1,200),0x6f9a3e,0,-.5,0,sc,1,.3,40).castShadow=false;
+m(kotak(160,.1,7),0xb89766,0,.05,5,sc,1,.15,12);m(kotak(7,.1,160),0xb89766,15,.06,0,sc,1,.15,12);
+for(const[k,z]of Object.entries(Z)){const[zx,zy,w,d,n,c]=z,cx=zx+w/2,cz=zy+d/2;
+ if(k=="kebun"){m(kotak(w,.15,d),c,cx,.08,cz,sc,1,.5,8);for(let a=3;a<w;a+=5)for(let b=3;b<d;b+=5){for(let i=0;i<5;i++)m(bola(.55,8),0x2f7d32,zx+a+Math.cos(i*1.3)*.5,.7+i*.18,zy+b+Math.sin(i*1.3)*.5,sc,.7,.2);for(let i=0;i<3;i++)m(new THREE.ConeGeometry(.13,.5,8),0xd7261c,zx+a+Math.cos(i*2.1),.9,zy+b+Math.sin(i*2.1),sc,.25,.01).rotation.x=Math.PI}}
+ else{m(kotak(w,.15,d),0x9d988c,cx,.08,cz,sc,.95,.1,4);const h=d/2,bz=zy+d/4,f=bz+h/2;ao(cx,bz,w+2,h+4);
+  m(kotak(w-2,5,h),c,cx,2.6,bz,sc,.9,.08,3);
+  const bentuk=new THREE.Shape();bentuk.moveTo(-w/2,0);bentuk.lineTo(0,3);bentuk.lineTo(w/2,0);
+  m(new THREE.ExtrudeGeometry(bentuk,{depth:h+1.6,bevelEnabled:false}),0x9b3b2a,cx,5.1,bz-h/2-.8,sc,.65,.25,.5);
+  m(kotak(2,3.2,.2),0x5a3a20,cx,1.75,f+.05,sc,.6,.08);
+  for(const i of[-1,1]){m(kotak(2.2,1.6,.15),0x223a4a,cx+i*(w/2-3),2.9,f+.05,sc,.08,0);m(kotak(2.5,.2,.4),0xe8e0d0,cx+i*(w/2-3),2,f+.1);m(tabung(.14,.14,3),0x5a3a20,cx+i*w*.3,1.6,zy+d*.7)}
+  m(kotak(w*.66,1.2,1.2),0x8a5a30,cx,.75,zy+d*.7,sc,.7,.1);m(kotak(w*.7,.2,1.5),0xffc61a,cx,1.45,zy+d*.7,sc,.4)}
+ const l=label(n);l.position.set(cx,10,cz);sc.add(l)}
+const daun=[0,1,2].map(()=>{const g=new THREE.IcosahedronGeometry(1.8,3),p=g.attributes.position,v=new THREE.Vector3();for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);const k=1+.18*Math.sin(v.x*4)*Math.sin(v.y*5)*Math.sin(v.z*4.5)+.08*Math.sin(v.x*11+v.y*9+v.z*13);p.setXYZ(i,v.x*k,v.y*k,v.z*k)}g.computeVertexNormals();return g});
+const batang=tabung(.28,.5,3,9);
+for(let n=0;n<140;n++){const a=acak(150)-75,b=acak(150)-75;if(Math.hypot(a+32,b+44)<14||Math.abs(b-5)<6||Math.abs(a-15)<6||Object.values(Z).some(z=>a>z[0]-4&&a<z[0]+z[2]+4&&b>z[1]-4&&b<z[1]+z[3]+4)||Q.some(q=>Math.hypot(q.x-a,q.y-b)<5))continue;
+ m(batang,0x6b4a2b,a,1.5,b,sc,1,.3);const c=acak(2)?0x2e6b2c:0x477f2f;m(daun[acak(3)],c,a,3.9,b,sc,.85,.4,3);m(daun[acak(3)],c,a+.9,3.2,b+.4,sc,.85,.4,3).scale.setScalar(.65);ao(a,b,5)}
+// lentera berpendar
+for(const z of Object.values(Z))if(z!=Z.kebun)for(const i of[1,z[2]-1])m(bola(.35,10),0xffb347,z[0]+i,4,z[1]+z[3]*.7);
+// kolam: dasar berkaustik + air dengan pantulan planar
+const Y=.3,dasar=m(new THREE.CircleGeometry(11,48),0x8a7a52,-32,.04,-44,sc,.9,.1);dasar.rotation.x=-Math.PI/2;
+const rt=new THREE.WebGLRenderTarget(512,512,{type:THREE.HalfFloatType}),cm=new THREE.PerspectiveCamera(),pm=new THREE.Matrix4();
+const air=new THREE.Mesh(new THREE.CircleGeometry(11,48),new THREE.ShaderMaterial({transparent:true,uniforms:{tR:{value:rt.texture},M:{value:pm},t:U.t},
+vertexShader:"uniform mat4 M;varying vec4 q;varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;q=M*p;gl_Position=projectionMatrix*viewMatrix*p;}",
+fragmentShader:`uniform sampler2D tR;uniform float t;varying vec4 q;varying vec3 w;
+void main(){vec2 g=vec2(sin(w.x*1.7+t*2.)+sin(w.z*2.9-t),cos(w.z*1.9+t*1.6)+sin(w.x*3.1+t))*.006;
+vec3 N=normalize(vec3(g.x*8.,1.,g.y*8.));float f=pow(1.-max(dot(N,normalize(cameraPosition-w)),0.),4.);
+vec3 r=texture2D(tR,q.xy/q.w*.5+.5+g).rgb;gl_FragColor=vec4(mix(vec3(.01,.09,.11),r,.25+.75*f),.5+.45*f);}`}));
+air.rotation.x=-Math.PI/2;air.position.set(-32,Y,-44);sc.add(air);
+const potong=new THREE.Plane(new THREE.Vector3(0,1,0),1000);ren.clippingPlanes=[potong];
+// bloom lalu ACES
+const comp=new THREE.EffectComposer(ren,new THREE.WebGLRenderTarget(400,420,{type:THREE.HalfFloatType}));
+comp.addPass(new THREE.RenderPass(sc,cam));comp.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(400,420),.6,.4,1.1));
+comp.addPass(new THREE.ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:"varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+fragmentShader:"uniform sampler2D tDiffuse;varying vec2 v;void main(){vec3 c=texture2D(tDiffuse,v).rgb*.9;c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);gl_FragColor=vec4(pow(c,vec3(1./2.2)),1.);}"}));
+const hero=orang(0x0b7a43,"Kamu");
+Q.forEach((n,i)=>{n.o=orang([0xc2457a,0x8a6d3b,0x2f9e44,0xe0a100][i],n.n);n.o.position.set(n.x,0,n.y);n.seru=m(new THREE.OctahedronGeometry(.5),0xffd21f,0,5.6,0,n.o,.2,0)});
+function tikus(r){const g=new THREE.Group();m(bola(.6),0x6a625c,0,.6,0,g,1,.15,3).scale.z=1.6;m(bola(.38),0x6a625c,0,.75,.9,g,1,.1,3);m(bola(.1,8),0xd98c8c,0,.7,1.27,g,.4);
+ for(const i of[-1,1]){m(bola(.18,10),0xd98c8c,i*.25,1.1,.8,g).scale.z=.35;m(bola(.06,8),0x0a0a0a,i*.18,.9,1.17,g,.1,0)}
+ m(tabung(.03,.1,1.6),0xc98080,0,.4,-1.6,g).rotation.x=Math.PI/2.2;ao(0,0,2,3,g);sc.add(g);return g}
+const tekan={},joy={id:null,x:0,y:0,dx:0,dy:0};let sudut=0,jalan=0;
+onkeydown=e=>{const k=e.key.toLowerCase();tekan[k]=1;if(k.startsWith("arrow"))e.preventDefault();if(k==" "||k=="f"||k>="1"&&k<="9"){e.preventDefault();if(!e.repeat){const t=[...$("aksi").children];(k>="1"&&k<="9"?t[k-1]:t.find(z=>!z.disabled))?.click()}}if(k=="q")sudut-=.4;if(k=="e")sudut+=.4};
+onkeyup=e=>tekan[e.key.toLowerCase()]=0;onblur=()=>{for(const k in tekan)tekan[k]=0};
+cv.onpointerdown=e=>{joy.id=e.pointerId;joy.x=e.clientX;joy.y=e.clientY;Object.assign($("stik").style,{display:"block",left:e.clientX+"px",top:e.clientY+"px"});$("stik").firstChild.style.transform="";cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(e.pointerId==joy.id){joy.dx=e.clientX-joy.x;joy.dy=e.clientY-joy.y;const f=Math.min(1,35/(Math.hypot(joy.dx,joy.dy)||1));$("stik").firstChild.style.transform=`translate(${joy.dx*f}px,${joy.dy*f}px)`}};
+cv.onpointerup=cv.onpointercancel=()=>{joy.id=null;joy.dx=joy.dy=0;$("stik").style.display="none"};
+let lari=0;$("lari").onclick=e=>{lari=!lari;e.target.textContent=lari?"🚶 Jalan":"🏃 Lari"};
+if(!document.fullscreenEnabled)$("penuh").hidden=true;$("penuh").onclick=()=>{(document.fullscreenElement?document.exitFullscreen():$("game").requestFullscreen()).catch(()=>say("Layar penuh tidak tersedia di sini"))};
+if(innerWidth>700)$("quest").open=true;
+const mp=$("map").getContext("2d");
+function peta(){mp.fillStyle="#4f7d35";mp.fillRect(0,0,100,100);const t=(a,b,c,r)=>{mp.fillStyle=c;mp.fillRect(50+a*.6-r/2,50+b*.6-r/2,r,r)};for(const z of Object.values(Z))t(z[0]+z[2]/2,z[1]+z[3]/2,"#"+z[5].toString(16).padStart(6,"0"),10);t(-32,-44,"#3bb4d8",12);Q.forEach(n=>n.q!=null&&t(n.x,n.y,"#ffd21f",6));T.forEach(r=>t(r.x,r.y,"#222",4));t(P.x,P.y,"#fff",7);
+ const q=Q.filter(n=>n.q!=null),siap=q.filter(n=>S.masak[n.q]),g=(siap.length?siap:q).sort((a,b)=>Math.hypot(a.x-P.x,a.y-P.y)-Math.hypot(b.x-P.x,b.y-P.y))[0];
+ if(!g){$("arah").textContent="";return}const dx=g.x-P.x,dy=g.y-P.y,d=Math.hypot(dx,dy),c=Math.cos(sudut),sn=Math.sin(sudut);
+ $("arah").innerHTML=d<6?"":`<b style="transform:rotate(${Math.atan2(dx*sn+dy*c,dx*c-dy*sn)}rad)">➤</b>${g.n} ${d|0} m`}
+$("putar").onclick=()=>sudut+=Math.PI/4;
+let meshT=new Map();
+setInterval(()=>{
+ let ix=(tekan.d||tekan.arrowright?1:0)-(tekan.a||tekan.arrowleft?1:0),iy=(tekan.s||tekan.arrowdown?1:0)-(tekan.w||tekan.arrowup?1:0);
+ if(Math.hypot(joy.dx,joy.dy)>8){ix=joy.dx/40;iy=joy.dy/40}
+ const l=Math.hypot(ix,iy);
+ if(l){const v=(S.sandal?1:.6)*(lari||tekan.shift?1.7:1)/Math.max(1,l),mx=(ix*Math.cos(sudut)+iy*Math.sin(sudut))*v,my=(iy*Math.cos(sudut)-ix*Math.sin(sudut))*v;P.x=Math.max(-78,Math.min(78,P.x+mx));P.y=Math.max(-78,Math.min(78,P.y+my));hero.rotation.y=Math.atan2(mx,my);jalan+=.6}
+ hero.position.set(P.x,l?Math.abs(Math.sin(jalan))*.25:0,P.y);
+ di=Object.keys(Z).find(k=>{const z=Z[k];return P.x>z[0]&&P.x<z[0]+z[2]&&P.y>z[1]&&P.y<z[1]+z[3]})||"";
+ Q.forEach(n=>{if(n.q==null&&(n.t-=.05)<=0)n.q=acak(R.filter(r=>r[1]<=S.lv).length);n.seru.visible=n.q!=null;n.seru.rotation.y+=.1});
+ if(T.length<4&&Math.random()<.02)T.push({x:30+acak(26),y:30+acak(24),hp:3});
+ T.forEach(r=>{const ax=P.x-r.x,ay=P.y-r.y,d=Math.hypot(ax,ay);if(di=="kebun"&&d>2){r.x+=ax/d*.18;r.y+=ay/d*.18}if(d<=2.5)S.hp-=.4;let o=meshT.get(r);if(!o)meshT.set(r,o=tikus(r));o.position.set(r.x,0,r.y);o.rotation.y=Math.atan2(ax,ay)});
+ meshT.forEach((o,r)=>{if(!T.includes(r)){sc.remove(o);meshT.delete(r)}});
+ if(S.hp<=0){S.hp=100;S.koin=Math.max(0,S.koin-10);P.x=-10;P.y=2;say("Kamu pingsan digigit tikus. Pulang ke warung, hilang 10 koin.")}
+ const w=cv.clientWidth;const h=cv.clientHeight;if(cv.width!=w||cv.height!=h){ren.setSize(w,h,false);comp.setSize(w,h);cam.aspect=w/h;cam.fov=w<h?70:55;cam.updateProjectionMatrix()}
+ cam.position.set(P.x+Math.sin(sudut)*18,13,P.y+Math.cos(sudut)*18);cam.lookAt(P.x,2,P.y);
+ sun.position.set(P.x,0,P.y).addScaledVector(arah,70);sun.target.position.set(P.x,0,P.y);langit.position.copy(cam.position);
+ U.t.value=performance.now()/1000;cam.updateMatrixWorld();U.L.value.copy(arah).transformDirection(cam.matrixWorldInverse);
+ if(Math.hypot(P.x+32,P.y+44)<70){cm.position.set(cam.position.x,2*Y-cam.position.y,cam.position.z);cm.lookAt(P.x,2*Y-2,P.y);cm.projectionMatrix.copy(cam.projectionMatrix);cm.updateMatrixWorld();
+  pm.multiplyMatrices(cm.projectionMatrix,cm.matrixWorldInverse);air.visible=false;potong.constant=-Y;langit.position.copy(cm.position);ren.setRenderTarget(rt);ren.render(sc,cm);ren.setRenderTarget(null);air.visible=true;potong.constant=1000;langit.position.copy(cam.position)}
+ comp.render();peta();ui();
+},50);
+say("Geser layar atau pakai WASD untuk jalan. Cari warga bertanda kuning, belanja di pasar, masak di warung, lalu antar.");
+</script>
+
+</body></html>
